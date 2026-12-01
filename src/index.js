@@ -2,7 +2,7 @@
 // Sert l'application, son API (documents, fichiers, comptes), la connexion par lien e-mail,
 // les notifications (e-mail Brevo, Slack), la synchro Notion et les rappels d'échéance.
 
-import { loginPage, adminPage, msgPage } from './pages.js';
+import { loginPage, adminPage, msgPage, dlPage } from './pages.js';
 
 const DAY = 864e5;
 const SESSION_DAYS = 30;
@@ -48,7 +48,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, size INTEGER NOT NULL, mime TEXT, uid TEXT, created INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS maillog (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, rcpt TEXT NOT NULL, subject TEXT, body TEXT, ok INTEGER NOT NULL DEFAULT 1, at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS maillog_day ON maillog(day)',
-  'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)'
+  'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)',
+  'CREATE TABLE IF NOT EXISTS hublinks (id TEXT PRIMARY KEY, item TEXT NOT NULL, n INTEGER NOT NULL, def TEXT, exp INTEGER NOT NULL, by TEXT, rcpt TEXT, created INTEGER NOT NULL, first INTEGER, uses INTEGER NOT NULL DEFAULT 0)'
 ];
 async function ensureSchema(env) { if (SCHEMA_OK) return; await env.DB.batch(SCHEMA.map(q => env.DB.prepare(q))); SCHEMA_OK = true; }
 
@@ -66,7 +67,7 @@ async function isInvited(env, email) {
   const r = await env.DB.prepare("SELECT 1 FROM docs WHERE col IN ('videos','projects') AND instr(lower(data), ?) > 0 LIMIT 1").bind(needle).first();
   return !!r;
 }
-async function canLogin(env, email) { return isEmail(email) && (await isMember(env, email) || await isInvited(env, email)); }
+async function canLogin(env, email) { return isEmail(email) && (await isMember(env, email) || await isInvited(env, email) || ((await hubConfig(env)).guests || []).map(lc).includes(lc(email))); }
 
 async function currentUser(env, req) {
   const tok = cookies(req).ggs;
@@ -104,6 +105,7 @@ async function access(env, user) {
 function canRead(acc, user, col, id, d) {
   if (col.startsWith('data/users/')) return col.split('/')[2] === user.id;
   if (acc.all) return true;
+  if (col === 'hub') return hubVis(d) === 'public' && d?.status !== 'tri';
   if (col === 'projects') return acc.P.has(id);
   if (col === 'videos') return acc.V.has(id);
   if (['versions', 'comments', 'refs'].includes(col)) return acc.V.has(d?.videoId);
@@ -111,7 +113,7 @@ function canRead(acc, user, col, id, d) {
   if (col === 'notionSync') return acc.cards.has(id);
   return false;
 }
-function shape(acc, col, d) { return !acc.all && col === 'people' ? { name: d.name || '', email: d.email || '' } : d; }
+function shape(acc, col, d) { if (acc.all) return d; if (col === 'people') return { name: d.name || '', email: d.email || '' }; if (col === 'hub') { const { demandeur, alerted, log, ...rest } = d; return rest; } return d; }
 
 /* ------------------------------------------------------------- documents */
 async function bump(env, col) { await env.DB.prepare('INSERT INTO revs(col,rev) VALUES(?,1) ON CONFLICT(col) DO UPDATE SET rev=rev+1').bind(col).run(); }
@@ -164,6 +166,11 @@ async function dbApi(env, req, user, ctx) {
     if (!ok) return err('forbidden', 'Action réservée aux membres de l’équipe.', 403);
     if (op === 'update' && col === 'videos') b.data = Object.fromEntries(Object.entries(b.data || {}).filter(([k]) => GUEST_VIDEO_KEYS.includes(k)));
   }
+  if (user.member && (col === 'hub' || col === 'hubConfig' || col === 'hubLog')) {
+    if (col === 'hubConfig' && !user.admin) return err('forbidden', 'Réservé aux administrateurs.', 403);
+    if (col === 'hub' && !hubAdminOf(await hubConfig(env), env, user.email)) return err('forbidden', 'Réservé aux admins du GG HUB.', 403);
+    if (col === 'hubLog' && op !== 'set') return err('forbidden', null, 403);
+  }
   if (op === 'set') {
     if (!isObj(b.data)) return err('bad_data');
     await putDoc(env, path, b.data, user.id);
@@ -193,14 +200,132 @@ async function guestMayWrite(a, user, op, col, id, old, data) {
   return false;
 }
 
+/* ------------------------------------------------------------------ GG HUB */
+// Médiathèque des fichiers prêts à diffuser : visibilité, droits, flux multi-morceaux, liens uniques.
+async function hubConfig(env) { return (await getDoc(env, 'hubConfig/main')) || {}; }
+function hubAdminOf(cfg, env, email) { email = lc(email); if (!email) return false; if (isAdmin(env, email)) return true; return (cfg.departments || []).some(d => (d.people || []).some(p => lc(p.email) === email)); }
+function hubVis(d) {
+  const v = d?.visibility || 'internal';
+  if (v === 'embargo') { if (d.embargoUntil && d.embargoUntil <= parisDay()) return d.afterEmbargo === 'public' ? 'public' : 'internal'; return 'embargo'; }
+  return v === 'public' ? 'public' : 'internal';
+}
+function hubRights(d) {
+  const r = d?.rights || {}; const today = parisDay();
+  if (r.end && r.end < today) return 'red';
+  if (r.start && r.start > today) return 'red';
+  if (r.end && (Date.parse(r.end) - Date.parse(today)) / DAY <= 15) return 'orange';
+  return (r.end || r.start || (r.territories || []).length || (r.supports || []).length) ? 'green' : 'none';
+}
+function hubPartsOf(f, def) { if (def === 'web' && f.web) return [f.web]; return f.chunks || []; }
+function hubName(d, f, def) {
+  const ext = def === 'web' && f.web ? 'jpg' : ((f.name || '').match(/\.([a-z0-9]{2,5})$/i)?.[1] || (f.mime || '').split('/')[1] || 'bin').toLowerCase();
+  const base = (f.fname || d.fname || d.title || 'fichier').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120);
+  return base + (def === 'web' ? '_web' : '') + '.' + ext;
+}
+async function hubStream(env, req, ctx, f, def, attach) {
+  const parts = hubPartsOf(f, def).map(p => ({ ...p }));
+  for (const p of parts) if (!p.size) { const h = await env.BUCKET.head('a/' + p.id); p.size = h ? h.size : 0; }
+  const total = parts.reduce((a, p) => a + (p.size || 0), 0);
+  if (!parts.length || !total) return err('not_found', 'Fichier introuvable.', 404);
+  const mime = def === 'web' && f.web ? (f.web.mime || 'image/jpeg') : (f.mime || 'application/octet-stream');
+  let start = 0, end = total - 1, status = 200;
+  const m = (req.headers.get('range') || '').match(/bytes=(\d*)-(\d*)/);
+  if (m) {
+    if (m[1] === '') start = Math.max(0, total - +m[2]); else { start = +m[1]; if (m[2] !== '') end = Math.min(+m[2], total - 1); }
+    if (start >= total || start > end) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${total}` } });
+    status = 206;
+  }
+  const segs = []; let off = 0;
+  for (const p of parts) { const ps = off, pe = off + p.size - 1; if (pe >= start && ps <= end) { const a = Math.max(start, ps) - ps, b = Math.min(end, pe) - ps; segs.push({ id: p.id, offset: a, length: b - a + 1 }); } off += p.size; }
+  const { readable, writable } = new FixedLengthStream(end - start + 1);
+  const pump = (async () => {
+    try { for (const s of segs) { const o = await env.BUCKET.get('a/' + s.id, { range: { offset: s.offset, length: s.length } }); if (!o) throw new Error('part manquante'); await o.body.pipeTo(writable, { preventClose: true }); } await writable.close(); }
+    catch (e) { console.log('hubStream', e); try { await writable.abort(e); } catch {} }
+  })();
+  if (ctx) ctx.waitUntil(pump);
+  const h = { 'content-type': mime, 'content-length': String(end - start + 1), 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
+  if (status === 206) h['content-range'] = `bytes ${start}-${end}/${total}`;
+  if (attach) h['content-disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(attach)}`;
+  return new Response(readable, { status, headers: h });
+}
+async function hubLogDl(env, itemId, n, def, by, via) { await putDoc(env, 'hubLog/' + rid(14), { itemId, n, def, by, via, at: Date.now() }, 'server'); }
+async function hubFile(env, req, ctx, user, url, itemId, n) {
+  if (!/^[a-z0-9-]{3,60}$/.test(itemId)) return err('bad_id');
+  const d = await getDoc(env, 'hub/' + itemId); if (!d) return err('not_found', null, 404);
+  if (!user.member && !(hubVis(d) === 'public' && d.status !== 'tri')) return err('forbidden', null, 403);
+  const f = (d.files || [])[n]; if (!f) return err('not_found', null, 404);
+  const def = url.searchParams.get('def') === 'web' ? 'web' : 'orig'; const dl = url.searchParams.get('dl') === '1';
+  if (dl) {
+    if (!user.member) return err('forbidden', 'Téléchargement possible uniquement avec un lien fourni par un admin.', 403);
+    if (hubRights(d) === 'red' && !hubAdminOf(await hubConfig(env), env, user.email)) return err('rights', 'Droits expirés : téléchargement bloqué.', 403);
+    await hubLogDl(env, itemId, n, def, user.email, 'interne');
+  }
+  return hubStream(env, req, ctx, f, def, dl ? hubName(d, f, def) : null);
+}
+const LINK_GRACE = 6 * 3600e3;   // un lien sert une fois ; reprise possible pendant 6 h après le premier clic
+async function hubLinkCreate(env, req, user) {
+  if (!user.member || !hubAdminOf(await hubConfig(env), env, user.email)) return err('forbidden', 'Réservé aux admins du GG HUB.', 403);
+  const b = await req.json(); const d = await getDoc(env, 'hub/' + b.itemId); if (!d) return err('not_found', null, 404);
+  const n = +b.n || 0; const f = (d.files || [])[n]; if (!f) return err('not_found', null, 404);
+  const def = b.def === 'web' && f.web ? 'web' : 'orig'; const days = Math.min(14, Math.max(1, +b.days || 7));
+  const to = isEmail(b.to) ? lc(b.to) : '';
+  const t = rid(28); const exp = Date.now() + days * DAY;
+  await env.DB.prepare('INSERT INTO hublinks(id,item,n,def,exp,by,rcpt,created) VALUES(?,?,?,?,?,?,?,?)').bind(await sha(t), b.itemId, n, def, exp, user.email, to, Date.now()).run();
+  const url = `${origin(env, req)}/dl/${t}`;
+  if (to && b.send) {
+    const en = b.lang === 'en'; const brand = d.brand === 'rb' ? 'RushBee' : 'Team Vitality';
+    await sendMail(env, to, en ? `[GG HUB · ${brand}] Download link: ${d.title || ''}` : `[GG HUB · ${brand}] Lien de téléchargement : ${d.title || ''}`,
+      en ? `Hello,\n\n${user.email} has sent you a link to download “${d.title || 'a file'}”.\n\n${url}\n\nThe link works once and expires in ${days} day(s). Please respect the usage restrictions shown on the download page.\n\n— GG HUB · ${brand}`
+         : `Bonjour,\n\n${user.email} vous envoie un lien pour télécharger « ${d.title || 'un fichier'} ».\n\n${url}\n\nLe lien fonctionne une seule fois et expire dans ${days} jour(s). Merci de respecter les restrictions d’usage indiquées sur la page de téléchargement.\n\n— GG HUB · ${brand}`);
+  }
+  await putDoc(env, 'hubLog/' + rid(14), { itemId: b.itemId, n, def, by: user.email, via: 'lien créé', to, exp, at: Date.now() }, 'server');
+  return json({ url, exp });
+}
+async function hubLinkState(env, t) {
+  if (!/^[a-z0-9]{28}$/.test(t)) return { state: 'bad' };
+  const row = await env.DB.prepare('SELECT * FROM hublinks WHERE id=?').bind(await sha(t)).first();
+  if (!row) return { state: 'bad' };
+  if (row.exp < Date.now()) return { state: 'expired', row };
+  if (row.first && Date.now() - row.first > LINK_GRACE) return { state: 'used', row };
+  const d = await getDoc(env, 'hub/' + row.item); const f = d && (d.files || [])[row.n];
+  if (!d || !f) return { state: 'bad' };
+  if (hubRights(d) === 'red') return { state: 'rights', row, d, f };
+  return { state: 'ok', row, d, f };
+}
+async function hubLinkPage(env, req, t, lang) {
+  const s = await hubLinkState(env, t);
+  return new Response(dlPage({ lang, state: s.state, d: s.d, f: s.f, def: s.row?.def, exp: s.row?.exp, href: `/dl/${t}/file` }), { status: s.state === 'ok' ? 200 : 410, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+}
+async function hubLinkFile(env, req, ctx, t) {
+  const s = await hubLinkState(env, t);
+  if (s.state !== 'ok') return new Response('Lien indisponible / Link unavailable', { status: 410 });
+  const id = await sha(t);
+  if (!s.row.first) { await env.DB.prepare('UPDATE hublinks SET first=?, uses=uses+1 WHERE id=?').bind(Date.now(), id).run(); await hubLogDl(env, s.row.item, s.row.n, s.row.def, s.row.rcpt || 'lien externe', 'lien unique'); }
+  else await env.DB.prepare('UPDATE hublinks SET uses=uses+1 WHERE id=?').bind(id).run();
+  return hubStream(env, req, ctx, s.f, s.row.def, hubName(s.d, s.f, s.row.def));
+}
+async function hubAlerts(env) {
+  // Un seul e-mail récapitulatif par destinataire ; les fichiers de démonstration sont ignorés.
+  const base = await baseUrl(env); const today = parisDay(); const byTo = {};
+  for (const { id, data: d } of await query(env, 'hub', [])) {
+    const end = d.rights?.end; if (d.demo || !end || end < today || (Date.parse(end) - Date.parse(today)) / DAY > 15 || d.alerted?.[end]) continue;
+    let to = isEmail(d.demandeur) ? lc(d.demandeur) : '';
+    if (!to && d.createdBy) { const u = await env.DB.prepare('SELECT email FROM users WHERE id=?').bind(d.createdBy).first(); to = u?.email || ''; }
+    if (to) (byTo[to] = byTo[to] || []).push(`- ${d.title || id} : fin des droits le ${end.split('-').reverse().join('/')} · ${base}/#hub-i-${id}`);
+    await putDoc(env, 'hub/' + id, merge(d, { alerted: { [end]: Date.now() } }), 'server');
+  }
+  for (const [to, lines] of Object.entries(byTo))
+    await sendMail(env, to, `[GG HUB] ${lines.length} fichier${lines.length > 1 ? 's' : ''} : droits bientôt expirés`, `Bonjour,\n\nLes droits de ces fichiers expirent dans moins de 15 jours. Après la date de fin, leur téléchargement sera bloqué.\n\n${lines.join('\n')}\n\n— GG HUB`);
+}
+
 /* --------------------------------------------------------------- fichiers */
 async function usage(env) { const r = await env.DB.prepare('SELECT COUNT(*) n, COALESCE(SUM(size),0) b FROM assets').first(); return { files: r.n, bytes: r.b, maxFiles: 100000, maxBytes: Math.round(parseFloat(env.QUOTA_GB || '9') * 1073741824) }; }
 async function assetAllowed(env, user, id) {
   if (user.member) return true;
-  const rows = (await env.DB.prepare("SELECT path,col,data FROM docs WHERE col IN ('versions','refs','videos') AND instr(data, ?) > 0").bind('"' + id + '"').all()).results;
+  const rows = (await env.DB.prepare("SELECT path,col,data FROM docs WHERE col IN ('versions','refs','videos','hub') AND instr(data, ?) > 0").bind('"' + id + '"').all()).results;
   if (!rows.length) { const a = await env.DB.prepare('SELECT uid FROM assets WHERE id=?').bind(id).first(); return a?.uid === user.id; }
   const acc = await access(env, user);
-  return rows.some(r => { const d = JSON.parse(r.data); return r.col === 'videos' ? acc.V.has(r.path.split('/')[1]) : acc.V.has(d.videoId); });
+  return rows.some(r => { const d = JSON.parse(r.data); if (r.col === 'hub') return hubVis(d) === 'public' && d.status !== 'tri'; return r.col === 'videos' ? acc.V.has(r.path.split('/')[1]) : acc.V.has(d.videoId); });
 }
 async function serveBlob(env, req, user, id) {
   if (!/^[a-z0-9]{10,40}$/.test(id)) return err('bad_id');
@@ -477,6 +602,7 @@ async function handle(req, env, ctx) {
     return new Response(null, { status: 302, headers: { location: '/login', 'set-cookie': sessionCookie('', 0) } });
   }
   if (p.startsWith('/brand/') || p === '/favicon.ico' || p === '/login.css') return env.ASSETS.fetch(req);
+  { const mm = p.match(/^\/dl\/([a-z0-9]{28})(\/file)?$/); if (mm) return mm[2] ? hubLinkFile(env, req, ctx, mm[1]) : hubLinkPage(env, req, mm[1], lang); }
 
   // --- tout le reste demande une session
   const user = await currentUser(env, req);
@@ -489,7 +615,7 @@ async function handle(req, env, ctx) {
   if (p === '/api/me') {
     const o = url.origin; if (o !== ORIGIN && !env.PUBLIC_URL) { ORIGIN = o; ctx.waitUntil(env.DB.prepare("INSERT INTO meta(k,v) VALUES('origin',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(o).run()); }
     let name = user.name; const ppl = await getDoc(env, 'people/' + user.id); if (!name && ppl?.name) name = ppl.name;
-    return json({ id: user.id, email: user.email, name: name || user.email.split('@')[0], needName: !name, canEdit: user.member, isOwner: user.admin, member: user.member, admin: user.admin });
+    return json({ id: user.id, email: user.email, name: name || user.email.split('@')[0], needName: !name, canEdit: user.member, hubAdmin: user.member && hubAdminOf(await hubConfig(env), env, user.email), isOwner: user.admin, member: user.member, admin: user.admin });
   }
   if (p === '/api/me/name' && m === 'POST') { const b = await req.json(); await env.DB.prepare('UPDATE users SET name=? WHERE id=?').bind(String(b.name || '').slice(0, 80), user.id).run(); await bump(env, 'people'); return json({ ok: true }); }
   if (p === '/api/user/profiles' && m === 'POST') {
@@ -510,6 +636,8 @@ async function handle(req, env, ctx) {
   if (p.startsWith('/api/assets/') && m === 'DELETE') return deleteAsset(env, user, p.split('/').pop());
   if (p.startsWith('/_blob/')) return serveBlob(env, req, user, p.split('/').pop());
   if (p === '/api/notion' && m === 'POST') return notionApi(env, req, user);
+  { const mm = p.match(/^\/_hubfile\/([a-z0-9-]+)\/(\d+)$/); if (mm) return hubFile(env, req, ctx, user, url, mm[1], +mm[2]); }
+  if (p === '/api/hub/link' && m === 'POST') return hubLinkCreate(env, req, user);
 
   // --- administration
   if (p === '/admin' || p.startsWith('/api/admin')) {
@@ -554,6 +682,6 @@ export default {
     await env.DB.prepare('DELETE FROM tokens WHERE exp < ?').bind(Date.now()).run();
     await env.DB.prepare('DELETE FROM sessions WHERE exp < ?').bind(Date.now()).run();
     // Rappels d'échéance : une fois par jour
-    if (event.cron === '0 7 * * *') await reminders(env);
+    if (event.cron === '0 7 * * *') { await reminders(env); await hubAlerts(env).catch(e => console.log('hubAlerts', e)); }
   }
 };

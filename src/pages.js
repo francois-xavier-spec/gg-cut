@@ -81,3 +81,28 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-rm]'
 load();
 </script></body></html>`;
 }
+
+// Page publique d'un lien de téléchargement unique (GG HUB)
+export function dlPage({ lang = 'fr', state, d, f, def, exp, href }) {
+  const en = lang === 'en';
+  const L = en ? { t: 'Download', ok: 'Download the file', once: 'This link works once. If the download is interrupted, you can resume it within 6 hours.', until: 'Link valid until', rights: 'Usage restrictions', terr: 'Territories', period: 'Period', sup: 'Media', spon: 'Sponsors', mus: 'Music', none: 'None specified', world: 'Worldwide',
+    bad: ['Invalid link', 'This link does not exist. Check the address or ask for a new one.'], expired: ['Link expired', 'This link is no longer valid. Ask the person who sent it for a new one.'], used: ['Link already used', 'This link has already been used. Ask the person who sent it for a new one.'], rightsT: ['Download unavailable', 'The usage rights for this file have expired.'], accept: 'By downloading, I agree to respect these restrictions.' }
+    : { t: 'Téléchargement', ok: 'Télécharger le fichier', once: 'Ce lien fonctionne une seule fois. Si le téléchargement est interrompu, vous pouvez le reprendre pendant 6 heures.', until: 'Lien valable jusqu’au', rights: 'Restrictions d’usage', terr: 'Territoires', period: 'Période', sup: 'Supports', spon: 'Sponsors', mus: 'Musique', none: 'Non précisé', world: 'Monde',
+    bad: ['Lien invalide', 'Ce lien n’existe pas. Vérifiez l’adresse ou demandez-en un nouveau.'], expired: ['Lien expiré', 'Ce lien n’est plus valable. Demandez-en un nouveau à la personne qui vous l’a envoyé.'], used: ['Lien déjà utilisé', 'Ce lien a déjà servi. Demandez-en un nouveau à la personne qui vous l’a envoyé.'], rightsT: ['Téléchargement indisponible', 'Les droits d’usage de ce fichier ont expiré.'], accept: 'En téléchargeant, je m’engage à respecter ces restrictions.' };
+  const date = s => s ? s.split('-').reverse().join('/') : '';
+  let body;
+  if (state !== 'ok') { const [h, p] = state === 'expired' ? L.expired : state === 'used' ? L.used : state === 'rights' ? L.rightsT : L.bad; body = `<h1>${esc(h)}</h1><p class="sub">${esc(p)}</p>`; }
+  else {
+    const r = d.rights || {}; const size = f.size ? (f.size / 1048576).toFixed(f.size > 1073741824 ? 0 : 1).replace('.', ',') + ' Mo' : '';
+    const rows = [[L.terr, (r.territories || []).join(', ') || L.world], [L.period, r.start || r.end ? `${date(r.start) || '…'} → ${date(r.end) || '…'}` : L.none], [L.sup, (r.supports || []).join(', ') || L.none], [L.spon, r.sponsors || L.none], [L.mus, r.music || d.music || L.none]];
+    body = `<p class="tag">GG HUB · ${d.brand === 'rb' ? 'RushBee' : 'Team Vitality'}</p><h1>${esc(d.title || '')}</h1>
+<p class="sub">${esc([f.format, f.w && f.h ? f.w + '×' + f.h : '', size, def === 'web' ? 'Web' : 'Original'].filter(Boolean).join(' · '))}</p>
+<h2>${L.rights}</h2><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+<p class="sub">${L.accept}</p><a class="btn" href="${esc(href)}">${L.ok}</a>
+<p class="hint">${L.once} ${L.until} ${new Date(exp).toLocaleDateString(en ? 'en-GB' : 'fr-FR')}.</p>`;
+  }
+  return `<!DOCTYPE html><html lang="${en ? 'en-GB' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>GG HUB · ${L.t}</title>${FONTS}<style>${BASE_CSS}
+body{min-height:100svh;display:grid;place-items:center;padding:24px}main{max-width:560px;width:100%;display:grid;gap:16px}h1{font:clamp(34px,6vw,52px)/1.02 Anton,sans-serif;text-transform:uppercase;margin:0}h2{font:700 15px Archivo,system-ui,sans-serif;margin:8px 0 0;text-transform:uppercase;letter-spacing:.06em;color:#ffff00}
+.sub{color:#ccc;line-height:1.55;margin:0}.tag{margin:0}dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:0;background:#111;border:1px solid #262626;border-radius:10px;padding:16px}dt{color:#999}dd{margin:0}.hint{color:#999;font-size:14px;line-height:1.5;margin:0}</style></head>
+<body><main><span class="gg">GG HUB<i></i></span>${body}</main></body></html>`;
+}
