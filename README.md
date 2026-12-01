@@ -44,6 +44,18 @@ npm run setup
 - **Rappels** : tous les jours à 7 h UTC, pour les vidéos dont la date limite est aujourd'hui ou demain.
 - **Notion** : API officielle (version `2025-09-03`) avec un jeton d'intégration interne. L'intégration doit être connectée à la base « Vitality Agency Requests » (menu ••• › Connexions).
 
+## GG HUB (médiathèque)
+
+Onglet « GG HUB » à côté de GG CUT. Fichiers prêts à diffuser : fiches, droits, visibilité, plan de diffusion, téléchargements.
+
+- **Admins du GG HUB** : les personnes des départements saisies dans GG HUB › Réglages (avec leur e-mail), plus `ADMIN_EMAILS`. Elles ajoutent, trient, modifient, changent la visibilité et créent les liens.
+- **Internes** (`MEMBER_DOMAINS`, membres) : consultent et téléchargent (sauf droits expirés).
+- **Invités externes** (liste dans Réglages) : voient uniquement les contenus publics, sans téléchargement direct.
+- **Liens uniques** : `/dl/<jeton>`, un usage (reprise possible 6 h), 1 à 14 jours, journalisés.
+- **Fichiers** : envoyés en morceaux de 48 Mo vers R2 et relus en continu avec prise en charge des plages d'octets (`/_hubfile/<fiche>/<n>`). Les VDEF de GG CUT entrent automatiquement, sans copie du fichier.
+- **Alertes** : chaque jour à 7 h UTC, un e-mail récapitulatif au demandeur pour les droits qui expirent sous 15 jours.
+- **Démo** : GG HUB › Réglages › « Charger la démo » crée 100 fichiers fictifs dans le navigateur ; « Supprimer la démo » les retire.
+
 ## Réglages (variables et secrets du Worker)
 
 | Variable | Exemple | Rôle |
