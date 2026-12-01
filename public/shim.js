@@ -15,24 +15,24 @@
   const qsnap = docs => { const d = docs.map(x => snap(x.id, x.data)); return { docs: d, size: d.length, empty: !d.length, docChanges: () => [], forEach: f => d.forEach(f), metadata: {} }; };
 
   /* ---------- mise à jour en direct : un seul appel groupé pour toutes les écoutes ---------- */
-  const subs = new Map(); let seq = 0, timer = null, busy = false, lastInput = Date.now();
+  const subs = new Map(); let seq = 0, timer = null, busy = false, again = false, lastInput = Date.now();
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(e => addEventListener(e, () => { const idle = Date.now() - lastInput > 60e3; lastInput = Date.now(); if (idle) soon(50); }, { passive: true }));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(50); });
   function soon(ms) { clearTimeout(timer); timer = setTimeout(poll, ms); }
   function nextDelay() { if (document.hidden) return 60e3; return Date.now() - lastInput > 120e3 ? 30e3 : 8e3; }
   async function poll() {
     clearTimeout(timer);
-    if (busy) { soon(300); return; }
+    if (busy) { again = true; return; }
     if (!subs.size) { soon(nextDelay()); return; }
     busy = true;
     try {
-      const list = [...subs.values()];
+      const list = [...subs.values()]; list.forEach(x => x.tried = true);
       const d = await call('/api/db', { op: 'poll', subs: list.map(s => ({ key: s.key, col: s.col, where: s.where, rev: s.rev })) });
       for (const s of list) { const r = d.res?.[s.key]; if (!r) continue; s.rev = r.rev; s.docs = r.docs; s.subs.forEach(f => { try { f.next(qsnap(r.docs)); } catch (e) { console.error(e); } }); }
     } catch (e) { for (const s of subs.values()) s.subs.forEach(f => f.error && f.error(e)); }
-    busy = false; soon(nextDelay());
+    busy = false; const fresh = again || [...subs.values()].some(x => x.rev === null && !x.tried); again = false; soon(fresh ? 30 : nextDelay());
   }
-  const dirty = () => { for (const s of subs.values()) s.rev = null; soon(120); };
+  const dirty = () => { for (const s of subs.values()) { s.rev = null; s.tried = false; } soon(120); };
 
   function Q(col, where = []) {
     return {
