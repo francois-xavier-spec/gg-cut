@@ -1579,7 +1579,7 @@ function chooser(){
  const prevM=$('.modal.chooser'),prevTop=prevM?prevM.scrollTop:0;prevM?.remove();
  const m=document.createElement('div');m.className='modal chooser';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','lpT');
  const how=tr('lHow'),feat=tr('lFeat'),mk=tr('lMock');
- m.innerHTML=`<nav class="lp-nav" aria-label="GG CUT"><a href="#lp-top" class="ggname" data-scroll="lp-top" aria-label="GG CUT · ${h(tr('navTop'))}">GG<span class="cut">CUT</span><i class="ggbar" aria-hidden="true"></i></a><div class="lp-links"><nav class="mods lp-mods" aria-label="Modules"><a href="#lp-choose" data-lpmod="cut" aria-current="true">GG CUT</a><a href="#hub" data-lpmod="hub">GG HUB</a></nav><a href="#lp-how" data-scroll="lp-how">${h(tr('navHow'))}</a></div><div class="lp-navr">
+ m.innerHTML=`<nav class="lp-nav" aria-label="GG CUT"><a href="#lp-top" class="ggname" data-scroll="lp-top" aria-label="Team Vitality · RushBee · ${h(tr('navTop'))}"><span class="lp-logos"><span class="lv">${$('#logoVit').innerHTML}</span><i class="lp-sep" aria-hidden="true"></i><img class="rbm" src="${RB_MARK}" alt=""><img class="rbw" src="${RB_WORD}" alt="RushBee"></span></a><div class="lp-links"><nav class="mods lp-mods" aria-label="Modules"><a href="#lp-choose" data-lpmod="cut" aria-current="true">GG CUT</a><a href="#hub" data-lpmod="hub">GG HUB</a></nav><a href="#lp-how" data-scroll="lp-how">${h(tr('navHow'))}</a></div><div class="lp-navr">
    <div class="lang" role="group" aria-label="Langue / Language"><button data-lang="fr" aria-pressed="${lang==='fr'}">FR</button><button data-lang="en" aria-pressed="${lang==='en'}">UK</button></div><button type="button" class="lp-go" data-scroll="lp-choose">${h(tr('navGo'))}</button></div></nav>
  <section class="lp-hero" id="lp-top"><div class="lp-grid"><div><p class="tag">${h(tr('chTag'))}</p><h1 id="lpT">${h(tr('lHero'))}</h1><p class="lp-sub">${h(tr('lSub'))}</p>
    <div class="lp-cta"><button type="button" class="go-y" data-scroll="lp-choose">${h(tr('lCta'))} ↓</button><button type="button" class="go-o" data-scroll="lp-how">${h(tr('lCta2'))}</button></div></div>
@@ -1606,7 +1606,7 @@ function chooser(){
  m.addEventListener('click',e=>{const b=e.target.closest('[data-scroll]');if(!b)return;e.preventDefault();e.stopPropagation();const tg=$('#'+b.dataset.scroll,m);if(!tg)return;
   m.scrollTo({top:b.dataset.scroll==='lp-top'?0:tg.offsetTop-$('.lp-nav',m).offsetHeight+1,behavior:RM?'auto':'smooth'});
   const f=b.dataset.scroll==='lp-choose'?$('.chs [data-c]',m):tg.querySelector('h2,h1');if(f){if(f.tagName!=='BUTTON')f.setAttribute('tabindex','-1');setTimeout(()=>f.focus({preventScroll:true}),RM?0:450)}},true);
- const nav=$('.lp-nav',m),links=[...m.querySelectorAll('.lp-links a,.lp-go')];
+ const nav=$('.lp-nav',m),links=[...m.querySelectorAll('.lp-links a:not([data-lpmod]),.lp-go')];
  let raf=0;const onSc=()=>{raf=0;const y=m.scrollTop;nav.classList.toggle('sc',y>8);
   const mark=y+nav.offsetHeight+m.clientHeight*.35;let act='';for(const id of ['lp-how','lp-choose']){const el=$('#'+id,m);if(el&&el.offsetTop<=mark)act=id}
   if(m.scrollTop+m.clientHeight>=m.scrollHeight-4)act='lp-choose';

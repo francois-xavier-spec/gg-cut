@@ -7,9 +7,19 @@
 :root[data-brand=rb] .mods a:hover{background:rgba(0,95,255,.14)}
 :root[data-brand=rb] .mods a[aria-current]{background:#005FFF;color:#fff}
 .mods .sm{display:none}
-.lp-mods{margin:0 18px 0 0;border-color:#FFF200;color:#fff}
-.lp-mods a[aria-current]{background:#FFF200;color:#000}
-.lp-nav .lp-links{display:flex;align-items:center}
+.lp-nav .lp-mods{margin:0 18px 0 0;padding:0;gap:8px;border:0;background:none}
+.lp-nav .lp-links .lp-mods a{padding:11px 18px;border-radius:99px;font:800 15px/1 Archivo,sans-serif;letter-spacing:.04em;color:#000;background:#fff;opacity:1;transition:transform .15s,box-shadow .15s}
+.lp-nav .lp-links .lp-mods a[data-lpmod=cut]{background:#FFF200}
+.lp-nav .lp-links .lp-mods a::after{display:none}
+.lp-nav .lp-links .lp-mods a:hover{transform:translateY(-1px);box-shadow:0 4px 0 rgba(255,255,255,.25)}
+.lp-links{align-items:center}
+.lp-logos{display:inline-flex;align-items:center;gap:14px;height:44px}
+.lp-logos .lv{display:inline-flex}.lp-logos .lv svg{height:38px;width:auto;display:block}
+.lp-logos .lp-sep{width:1px;height:30px;background:#444}
+.lp-logos .rbm{height:34px;width:34px;display:block}
+.lp-logos .rbw{height:26px;width:auto;display:block}
+@media(max-width:760px){.lp-logos{gap:9px}.lp-logos .lv svg{height:26px}.lp-logos .rbm{height:24px;width:24px}.lp-logos .rbw{height:18px}.lp-logos .lp-sep{height:22px}}
+.lp-nav.sc .lp-logos .lv svg{height:30px}.lp-nav.sc .lp-logos .rbm{height:28px;width:28px}.lp-nav.sc .lp-logos .rbw{height:21px}
 @media(max-width:700px){.lp-mods{display:none}}
 @media(max-width:700px){.mods{margin-left:4px}.mods a{padding:6px 7px;font-size:11px}.mods .lg{display:none}.mods .sm{display:inline}}
 
@@ -157,3 +167,4 @@
   .top .mods a{flex:1;text-align:center;padding:8px}
   .mods .lg{display:inline}.mods .sm{display:none}
 }
+@media(max-width:760px){.lp-nav.sc .lp-logos .lv svg{height:26px}.lp-nav.sc .lp-logos .rbm{height:24px;width:24px}.lp-nav.sc .lp-logos .rbw{height:18px}}
