@@ -1,0 +1,20 @@
+// GG CUT · configuration Cloudflare (Workers + D1 + R2)
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "gg-cut",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "gg-cut", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [ { "binding": "BUCKET", "bucket_name": "gg-cut-videos" } ],
+  "triggers": { "crons": ["*/15 * * * *", "0 7 * * *"] },
+  "observability": { "enabled": true },
+  "vars": {
+    "APP_NAME": "GG CUT",
+    "MAIL_FROM_NAME": "GG CUT",
+    "MAIL_DAILY_CAP": "290",
+    "QUOTA_GB": "9"
+  }
+}

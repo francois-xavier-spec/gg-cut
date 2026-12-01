@@ -1,0 +1,54 @@
+{
+  "name": "gg-cut",
+  "version": "1.0.0",
+  "description": "GG CUT · plateforme de validation des montages (Cloudflare Workers + D1 + R2)",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "setup": "node scripts/setup.mjs",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "cloudflare": {
+    "label": "GG CUT",
+    "products": [
+      "Workers",
+      "D1",
+      "R2"
+    ],
+    "bindings": {
+      "DB": {
+        "description": "Base de données de GG CUT (projets, vidéos, commentaires, comptes)."
+      },
+      "BUCKET": {
+        "description": "Stockage des vidéos et des fichiers de référence."
+      },
+      "MEMBER_DOMAINS": {
+        "description": "Domaines e-mail de l’équipe, séparés par des virgules (ex. vitality.gg)."
+      },
+      "ADMIN_EMAILS": {
+        "description": "Votre adresse e-mail : accès à la page Administration."
+      },
+      "MAIL_FROM": {
+        "description": "Adresse d’expédition validée dans Brevo."
+      },
+      "REPLY_TO": {
+        "description": "Adresse qui reçoit les réponses aux notifications."
+      },
+      "BREVO_API_KEY": {
+        "description": "Clé API Brevo pour envoyer les e-mails. « - » pour plus tard."
+      },
+      "NOTION_TOKEN": {
+        "description": "Facultatif : jeton d’intégration Notion. « - » pour passer."
+      },
+      "SLACK_BOT_TOKEN": {
+        "description": "Facultatif : jeton du bot Slack (xoxb-…). « - » pour passer."
+      }
+    }
+  }
+}
