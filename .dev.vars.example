@@ -1,0 +1,7 @@
+MEMBER_DOMAINS=vitality.gg # Domaines e-mail de l'équipe (accès complet à tous les projets), séparés par des virgules
+ADMIN_EMAILS=prenom@vitality.gg # Votre adresse : accès à la page Administration
+MAIL_FROM=ggcut.vitality@gmail.com # Adresse d'expédition validée dans Brevo
+REPLY_TO=prenom@vitality.gg # Adresse qui reçoit les réponses aux notifications
+BREVO_API_KEY=- # Clé API Brevo (e-mails). Mettez - pour l'ajouter plus tard
+NOTION_TOKEN=- # Jeton d'intégration Notion (facultatif). Mettez - pour passer
+SLACK_BOT_TOKEN=- # Jeton du bot Slack, commence par xoxb- (facultatif). Mettez - pour passer
