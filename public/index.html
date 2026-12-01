@@ -1579,7 +1579,7 @@ function chooser(){
  const prevM=$('.modal.chooser'),prevTop=prevM?prevM.scrollTop:0;prevM?.remove();
  const m=document.createElement('div');m.className='modal chooser';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','lpT');
  const how=tr('lHow'),feat=tr('lFeat'),mk=tr('lMock');
- m.innerHTML=`<nav class="lp-nav" aria-label="GG CUT"><a href="#lp-top" class="ggname" data-scroll="lp-top" aria-label="GG CUT · ${h(tr('navTop'))}">GG<span class="cut">CUT</span><i class="ggbar" aria-hidden="true"></i></a><div class="lp-links"><a href="#lp-how" data-scroll="lp-how">${h(tr('navHow'))}</a></div><div class="lp-navr">
+ m.innerHTML=`<nav class="lp-nav" aria-label="GG CUT"><a href="#lp-top" class="ggname" data-scroll="lp-top" aria-label="GG CUT · ${h(tr('navTop'))}">GG<span class="cut">CUT</span><i class="ggbar" aria-hidden="true"></i></a><div class="lp-links"><nav class="mods lp-mods" aria-label="Modules"><a href="#lp-choose" data-lpmod="cut" aria-current="true">GG CUT</a><a href="#hub" data-lpmod="hub">GG HUB</a></nav><a href="#lp-how" data-scroll="lp-how">${h(tr('navHow'))}</a></div><div class="lp-navr">
    <div class="lang" role="group" aria-label="Langue / Language"><button data-lang="fr" aria-pressed="${lang==='fr'}">FR</button><button data-lang="en" aria-pressed="${lang==='en'}">UK</button></div><button type="button" class="lp-go" data-scroll="lp-choose">${h(tr('navGo'))}</button></div></nav>
  <section class="lp-hero" id="lp-top"><div class="lp-grid"><div><p class="tag">${h(tr('chTag'))}</p><h1 id="lpT">${h(tr('lHero'))}</h1><p class="lp-sub">${h(tr('lSub'))}</p>
    <div class="lp-cta"><button type="button" class="go-y" data-scroll="lp-choose">${h(tr('lCta'))} ↓</button><button type="button" class="go-o" data-scroll="lp-how">${h(tr('lCta2'))}</button></div></div>
@@ -1596,6 +1596,8 @@ function chooser(){
  <div class="chf"><label class="ck"><input type="checkbox" id="chRem" ${prefs.spaceAlways?'checked':''}>${h(tr('chRemember'))}</label></div>
  <p class="lp-foot">${h(tr('lFoot'))}</p>`;
  document.body.append(m);updChooser();
+ m.addEventListener('click',e=>{const b=e.target.closest('[data-lpmod]');if(!b)return;e.preventDefault();e.stopPropagation();if(b.dataset.lpmod==='cut'){const tg=$('#lp-choose',m);if(tg)m.scrollTo({top:tg.offsetTop-$('.lp-nav',m).offsetHeight+1,behavior:'smooth'});return}
+  if(!prefs.space){prefs.space='vit';savePrefs()}try{sessionStorage.setItem('vr-chosen','1')}catch{}m.remove();if(location.hash==='#hub')render();else location.hash='hub'},true);
  m.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;const sp=b.dataset.c;
   prefs.space=sp;prefs.spaceAlways=$('#chRem',m).checked;savePrefs();try{sessionStorage.setItem('vr-chosen','1')}catch{}
   m.remove();if(cur.view!=='home')location.hash='projets';else render();

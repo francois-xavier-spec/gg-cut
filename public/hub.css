@@ -1,9 +1,16 @@
 /* GG HUB · styles (s'appuie sur les variables de GG CUT : --panel, --panel2, --line, --ink, --mute, --y, --ind, --red) */
-.mods{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;margin-left:10px}
-.mods a{padding:6px 12px;font:700 12px/1 var(--tx);text-decoration:none;color:inherit;letter-spacing:.04em}
-.mods a[aria-current]{background:var(--y);color:var(--yInk)}
+.mods{display:inline-flex;gap:4px;padding:3px;border:1.5px solid var(--y,#FFF200);border-radius:99px;margin-left:14px;background:rgba(255,242,0,.06)}
+.mods a{padding:8px 16px;border-radius:99px;font:800 14px/1 var(--tx);text-decoration:none;color:inherit;letter-spacing:.05em;transition:background .15s,color .15s}
+.mods a:hover{background:rgba(255,242,0,.16)}
+.mods a[aria-current]{background:var(--y,#FFF200);color:var(--yInk,#000)}
+:root[data-brand=rb] .mods{border-color:#005FFF;background:rgba(0,95,255,.06)}
+:root[data-brand=rb] .mods a:hover{background:rgba(0,95,255,.14)}
 :root[data-brand=rb] .mods a[aria-current]{background:#005FFF;color:#fff}
 .mods .sm{display:none}
+.lp-mods{margin:0 18px 0 0;border-color:#FFF200;color:#fff}
+.lp-mods a[aria-current]{background:#FFF200;color:#000}
+.lp-nav .lp-links{display:flex;align-items:center}
+@media(max-width:700px){.lp-mods{display:none}}
 @media(max-width:700px){.mods{margin-left:4px}.mods a{padding:6px 7px;font-size:11px}.mods .lg{display:none}.mods .sm{display:inline}}
 
 .hub{position:relative}
